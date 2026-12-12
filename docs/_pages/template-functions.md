@@ -18,6 +18,23 @@ To see the full data object that was passed to any template called the function 
 
 Standard openapi validators such as min/max or required are mapped to the appropriate Joi methods. For instance, when a [schema](https://swagger.io/docs/specification/data-models/data-types/) has `minLength: 5` this will automap to `Joi.string().min(5)`.
 
+#### oneOf / anyOf
+A `oneOf` or `anyOf` maps to `Joi.alternatives()`, with each branch validated on its own. This applies to properties at any depth, array items and whole query params. `oneOf` uses `.match('one')`, so a value that matches more than one branch is rejected. `anyOf` uses `.match('any')`.
+```yaml
+price:
+  oneOf:
+    - type: number
+    - type: object
+      properties:
+        gte:
+          type: number
+```
+Resulting in:
+```
+Joi.alternatives().try(Joi.number(), Joi.object({'gte':Joi.number(),})).match('one')
+```
+When a branch only constrains its parent (eg `oneOf: [{required: [a]}, {required: [b]}]`), the schema is rendered as before.
+
 #### Addition Joi function
 The openapi spec is reasonable, but for extended functionality, the whole Joi API is available via the spec files.
 

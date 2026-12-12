@@ -505,3 +505,117 @@ it('should not crash on an object property without an explicit type', () => {
   expect(out).toContain("'meta':Joi.object({");
   expect(out).toContain("'tag':Joi.string()");
 });
+
+describe('oneOf / anyOf', () => {
+  const range = {
+    type: 'object',
+    properties: {gte: {type: 'number'}, lte: {type: 'number'}},
+  };
+  const numberOrRange = {oneOf: [{type: 'number'}, range]};
+  const numberOrRangeJoi = 'Joi.alternatives().try(Joi.number(), Joi.object({\'gte\':Joi.number(),\'lte\':Joi.number(),}))';
+  const filterParam = (properties: any, required?: string[]) => ({
+    name: 'filter',
+    in: 'query',
+    schema: {type: 'object', properties, required},
+  });
+  const joi = (parameters: any[]) => SwaggerUtils.createJoiValidation('get', {parameters}, {} as NodegenRc);
+
+  it('renders a oneOf query property as Joi.alternatives matching one', () => {
+    expect(joi([filterParam({price: numberOrRange})])).toBe(
+      `'query': Joi.object({'filter': Joi.object({'price':${numberOrRangeJoi}.match('one'),}),}),`
+    );
+  });
+
+  it('renders an anyOf query property as Joi.alternatives matching any', () => {
+    expect(joi([filterParam({price: {anyOf: numberOrRange.oneOf}})])).toBe(
+      `'query': Joi.object({'filter': Joi.object({'price':${numberOrRangeJoi}.match('any'),}),}),`
+    );
+  });
+
+  it('applies required to a oneOf property', () => {
+    expect(joi([filterParam({price: numberOrRange}, ['price'])])).toBe(
+      `'query': Joi.object({'filter': Joi.object({'price':${numberOrRangeJoi}.match('one').required(),}),}),`
+    );
+  });
+
+  it('renders overlapping branches for oneOf and anyOf', () => {
+    const overlapping = [{type: 'string'}, {type: 'string', maxLength: 3}];
+    const branches = 'Joi.alternatives().try(Joi.string().allow(\'\'), Joi.string().allow(\'\').max(3))';
+
+    expect(joi([{name: 'code', in: 'query', schema: {oneOf: overlapping}}])).toBe(
+      `'query': Joi.object({'code':${branches}.match('one'),}),`
+    );
+    expect(joi([{name: 'code', in: 'query', schema: {anyOf: overlapping}}])).toBe(
+      `'query': Joi.object({'code':${branches}.match('any'),}),`
+    );
+  });
+
+  it('keeps a whole oneOf query param instead of dropping it', () => {
+    expect(joi([{name: 'price', in: 'query', schema: numberOrRange}])).toBe(
+      `'query': Joi.object({'price':${numberOrRangeJoi}.match('one'),}),`
+    );
+  });
+
+  it('applies required to a whole oneOf query param', () => {
+    expect(joi([{name: 'price', in: 'query', required: true, schema: numberOrRange}])).toBe(
+      `'query': Joi.object({'price':${numberOrRangeJoi}.match('one').required(),}),`
+    );
+  });
+
+  it('passes required to the branches so a required string rejects an empty value', () => {
+    const param = {
+      name: 'code',
+      in: 'query',
+      required: true,
+      schema: {oneOf: [{type: 'string'}, {type: 'integer'}]},
+    };
+
+    expect(joi([param])).toBe(
+      '\'query\': Joi.object({\'code\':Joi.alternatives().try(Joi.string(), Joi.number().integer()).match(\'one\').required(),}),'
+    );
+  });
+
+  it('renders oneOf array items as Joi.alternatives', () => {
+    const param = {
+      name: 'ids',
+      in: 'query',
+      schema: {
+        type: 'array',
+        items: {oneOf: [{type: 'integer'}, {type: 'string', enum: ['all']}]},
+      },
+    };
+
+    expect(joi([param])).toBe(
+      '\'query\': Joi.object({\'ids\':Joi.array().items(Joi.alternatives().try(Joi.number().integer(), Joi.string().allow(\'\').valid(\'all\')).match(\'one\')).single(),}),'
+    );
+  });
+
+  it('keeps the object properties when the oneOf branches only constrain the object', () => {
+    const param = {
+      name: 'f',
+      in: 'query',
+      schema: {
+        type: 'object',
+        properties: {a: {type: 'string'}, b: {type: 'string'}},
+        oneOf: [{required: ['a']}, {required: ['b']}],
+      },
+    };
+
+    expect(joi([param])).toBe(
+      '\'query\': Joi.object({\'f\': Joi.object({\'a\':Joi.string().allow(\'\'),\'b\':Joi.string().allow(\'\'),}),}),'
+    );
+  });
+
+  it('renders a oneOf body property with the body nullable rules', () => {
+    const param = {
+      name: 'body',
+      in: 'body',
+      required: true,
+      schema: {type: 'object', required: ['price'], properties: {price: numberOrRange}},
+    };
+
+    expect(joi([param])).toBe(
+      '\'body\': Joi.object({\'price\':Joi.alternatives().try(Joi.number(), Joi.object({\'gte\':Joi.number().allow(null),\'lte\':Joi.number().allow(null),})).match(\'one\').required(),}),'
+    );
+  });
+});

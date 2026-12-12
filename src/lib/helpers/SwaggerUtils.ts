@@ -10,8 +10,14 @@ enum ParamTypeKey {
 
 interface PathParamsToJoi {
   requiredFields?: string[];
+  isRequired?: boolean;
   isFromArray?: boolean;
   paramTypeKey: ParamTypeKey;
+}
+
+interface JoiAlternatives {
+  schemas: any[];
+  match: 'one' | 'any';
 }
 
 class SwaggerUtils {
@@ -48,6 +54,29 @@ class SwaggerUtils {
   }
 
   /**
+   * Returns the oneOf / anyOf branches of a param or its schema, with the Joi match mode for them
+   */
+  public getAlternatives (param: any): JoiAlternatives | undefined {
+    const schema = param.schema || {};
+    const oneOf = param.oneOf || schema.oneOf;
+    const anyOf = param.anyOf || schema.anyOf;
+    const schemas = oneOf || anyOf;
+
+    // constraint-only branches (eg oneOf: [{required: [a]}, {required: [b]}]) keep the default rendering
+    if (!schemas || !schemas.every((branch: any) => this.isRenderableSchema(branch))) {
+      return undefined;
+    }
+    return {schemas, match: oneOf ? 'one' : 'any'};
+  }
+
+  /**
+   * True when a schema describes a value on its own rather than only constraining its parent
+   */
+  public isRenderableSchema (schema: any): boolean {
+    return Boolean(schema && (schema.type || schema.properties || schema.items || schema.oneOf || schema.anyOf));
+  }
+
+  /**
    * Converts a sub-section of a definition
    */
   public pathParamsToJoi (param: any, options: PathParamsToJoi, nodegenRc?: NodegenRc): string {
@@ -58,11 +87,27 @@ class SwaggerUtils {
 
     const {paramTypeKey} = options;
     let validationText = param.name ? `'${this.escapeSingleQuoted(param.name)}'` + ':' : '';
-    const isRequired = (options.requiredFields && options.requiredFields.includes(param.name)) || param.required === true;
+    const isRequired = options.isRequired === true || (options.requiredFields && options.requiredFields.includes(param.name)) || param.required === true;
     const type = param.type || param.schema?.type;
 
     const nullable = paramTypeKey === ParamTypeKey.body && (!isRequired || param['x-nullable'] || param.nullable) ? '.allow(null)' : '';
     const validationTrailer = (isRequired && !options.isFromArray ? `${nullable}.required()` : nullable) + (!options.isFromArray ? ',' : '');
+
+    // oneOf / anyOf: every branch rendered on its own; oneOf rejects a value matching more than one branch
+    const alternatives = this.getAlternatives(param);
+    if (alternatives) {
+      // branches inherit required so a required value cannot slip through as '' or null
+      const branches = alternatives.schemas.map((alternative) => this.pathParamsToJoi(
+        alternative,
+        {
+          isFromArray: true,
+          isRequired,
+          paramTypeKey,
+        },
+        nodegenRc
+      ));
+      return validationText + `Joi.alternatives().try(${branches.join(', ')}).match('${alternatives.match}')` + validationTrailer;
+    }
 
     if (['string', 'number', 'integer', 'boolean'].includes(type)) {
       if (type === 'integer') {
@@ -223,7 +268,14 @@ class SwaggerUtils {
       validationText += `'${paramTypeKey}': Joi.object({`;
       paramsTypes[paramTypeKey].forEach((param: any) => {
 
-        if (param.schema && param.schema.type === 'object' && !param.schema.properties) {
+        if (paramTypeKey === ParamTypeKey.query && this.getAlternatives(param)) {
+          validationText += this.pathParamsToJoi(
+            param, {
+              paramTypeKey: paramTypeKey as ParamTypeKey,
+            },
+            nodegenRc
+          );
+        } else if (param.schema && param.schema.type === 'object' && !param.schema.properties) {
           // An object without properties = any = no validation
           validationText = validationText.replace(
             `'${paramTypeKey}': Joi.object({`,
