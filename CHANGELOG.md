@@ -1,5 +1,8 @@
 # Changelog
 
+### Unreleased
+feat: each schema in `components.schemas` is tagged with `x-nodegen-name: <name>` before dereferencing, so a `typegen` hook can import nested components instead of declaring them again in every interface file. A use that changes the component's shape is not tagged with its name: an `allOf` that merges more than one schema or has shape keys next to it (eg `properties`, `required`) drops the tag, and a `$ref` with shape keys next to it gets `x-nodegen-name: false`. Annotation keys (`description`, `readOnly`, etc.) keep the tag. An empty schema (`{}`) is not tagged.
+
 ### 5.63.0 14/07/2026
 chore: dependency updates
 

@@ -3,7 +3,7 @@ import fs from 'fs-extra';
 import path from 'path';
 import * as YAML from 'js-yaml';
 import OpenAPIInjectInterfaceNaming from '@/lib/openapi/OpenAPIInjectInterfaceNaming';
-import openApiResolveAllOfs from '@/lib/openapi/openApiResolveAllOfs';
+import openApiResolveAllOfs, { changesShape, COMPONENT_NAME_TAG } from '@/lib/openapi/openApiResolveAllOfs';
 import generateTypeScriptInterfaceText from '@/lib/generate/generateTypeScriptInterfaceText';
 import { ConfigExtendedBase } from '@/interfaces/ConfigExtendedBase';
 import ucFirst from '@/lib/template/helpers/ucFirst';
@@ -29,6 +29,8 @@ class OpenAPIBundler {
 
     content = await (new OpenAPIInjectInterfaceNaming(content, config)).inject();
 
+    content = this.tagComponentNames(content);
+
     content = await this.dereference(content);
 
     content = await (new OpenAPIInjectInterfaceNaming(content, config)).mergeParameters();
@@ -50,6 +52,36 @@ class OpenAPIBundler {
     return JSON.parse(JSON.stringify(
       this.pathEndpointInjection(content, config),
     ));
+  }
+
+  /**
+   * Tags each component schema with its name before dereferencing, so the name survives at
+   * every place the component is used and a typegen hook can import it instead of inlining it.
+   * A $ref whose sibling keys change the component's shape gets a false tag: dereferencing
+   * keeps sibling keys over the component's, so that use stays unnamed. An empty component
+   * schema ({}) is not tagged.
+   * @param content
+   */
+  public tagComponentNames (content: any) {
+    const schemas = content.components?.schemas || {};
+    const untagShapeChangingRefs = (node: any): void => {
+      if (!node || typeof node !== 'object') {
+        return;
+      }
+      if (typeof node.$ref === 'string' && changesShape(node, ['$ref'])) {
+        node[COMPONENT_NAME_TAG] = false;
+      }
+      Object.keys(node).forEach((key) => untagShapeChangingRefs(node[key]));
+    };
+
+    untagShapeChangingRefs(content);
+    Object.keys(schemas).forEach((name) => {
+      // an empty schema stays empty, so a mock server keeps returning {} for it
+      if (Object.keys(schemas[name]).length > 0) {
+        schemas[name][COMPONENT_NAME_TAG] = name;
+      }
+    });
+    return content;
   }
 
   /**
