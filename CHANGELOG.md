@@ -1,5 +1,8 @@
 # Changelog
 
+### Unreleased
+feat: `oneOf` / `anyOf` now render as `Joi.alternatives().try(...)` with `.match('one')` / `.match('any')` in properties at any depth, array items and whole query params. Before, such a property or item rendered as `Joi.any()` and a whole query param was left out of the query object. Branches that only constrain the parent (eg `required` only) keep the old rendering.
+
 ### 5.63.0 14/07/2026
 chore: dependency updates
 
