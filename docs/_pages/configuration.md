@@ -112,3 +112,9 @@ module.exports.default = async (
   };
 };
 ```
+
+Each schema in `components.schemas` gets `x-nodegen-name: <name>` before the spec is dereferenced. An empty schema (`{}`) is not tagged, so it stays empty. The tag stays on the schema at every place the component is used, so a typegen can import the component's own type instead of declaring it again in each interface file. A use that changes the component's shape is a new schema and is not tagged with the component's name:
+- An `allOf` that merges more than one schema, or that has keys next to it that change the shape (eg `properties` or `required`), has no tag.
+- A `$ref` with keys next to it that change the shape gets `x-nodegen-name: false`.
+
+Annotation keys (`description`, `title`, `readOnly`, `writeOnly`, `example`, `examples`, `deprecated`, `externalDocs`) do not change the shape, so a `$ref` or an `allOf` of one `$ref` with only these keys next to it keeps the tag.
