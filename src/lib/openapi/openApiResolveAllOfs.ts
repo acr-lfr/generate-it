@@ -17,6 +17,10 @@ function resolveAllOf (inputSpec: SpecObject): SpecObject {
         return _.mergeWith(acc, resolvedItem, customizer);
       }, {});
 
+      // defaultsDeep fills arrays by index, so combine required names before applying defaults.
+      if (_.isArray(inputSpec.required) && _.isArray(merged.required)) {
+        inputSpec.required = _.union(inputSpec.required, merged.required);
+      }
       inputSpec = _.defaultsDeep(inputSpec, merged);
     }
 

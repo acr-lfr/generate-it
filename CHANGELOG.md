@@ -1,5 +1,9 @@
 # Changelog
 
+### Unreleased
+
+Fix: Preserve required fields declared alongside `allOf` as well as those from its nested schemas (#148).
+
 ### 5.63.0 14/07/2026
 chore: dependency updates
 

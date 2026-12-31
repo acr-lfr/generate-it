@@ -5,6 +5,22 @@ import path from 'path';
 import * as process from 'node:process';
 import $RefParser from '@apidevtools/json-schema-ref-parser';
 
+it('keeps required fields declared alongside and inside a nested allOf', () => {
+  const resolved = openApiResolveAllOfs({
+    type: 'object',
+    required: ['name'],
+    allOf: [
+      {
+        required: ['label'],
+        allOf: [{ required: ['_id', 'label'] }]
+      },
+      { required: ['name', 'description'] }
+    ]
+  });
+
+  expect(resolved.required).toEqual(['name', 'label', '_id', 'description']);
+});
+
 it('Complex example input: should return all the required fields and the rest should also be properly - deeply nested allOf.', async () => {
   const contentPath = path.join(process.cwd(), 'src/lib/openapi/__tests__/openApiResolveAllOfs_complex_input.yml');
   const content = fs.readFileSync(contentPath).toString();
